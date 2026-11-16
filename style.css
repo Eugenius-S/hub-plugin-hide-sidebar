@@ -1,4 +1,4 @@
-/* the button and the hidden sidebar; on a phone (<=760) the list is a separate view, nothing to hide there */
+/* the button; on a phone (<=760) the list is a separate view, nothing to hide there */
 .hs-btn { flex: none; display: grid; place-items: center; width: var(--ctl-h, 32px); height: var(--ctl-h, 32px); padding: 0; border: 0;
   border-radius: var(--radius); background: transparent; color: var(--muted-foreground); cursor: pointer;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
@@ -7,14 +7,12 @@
 .hs-head:hover { background: light-dark(var(--accent), var(--muted-2)); }
 .hs-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .hs-edge { display: none; }
+/* the panel itself is folded by the core (.app.left-folded); we only place our button. A theme with its own button: ours is not shown */
 @media (min-width: 761px) {
-  html.hs-native:not(.hs-hidden) .hs-btn { display: none; }   /* the theme has its own button: ours is not shown (only the way back during a plugin's request) */
-  html.hs-hidden .app > aside, html.hs-hidden .grip.left { display: none; }
-  html.hs-hidden .app { grid-template-columns: minmax(0, 1fr); padding-left: var(--gap); }
-  html.hs-hidden .app.with-side { grid-template-columns: minmax(0, 1fr) var(--right-w); }
-  html.hs-hidden .hs-edge { display: grid; position: fixed; z-index: var(--z-panel); width: 32px; height: 32px;
+  html.hs-native .hs-btn { display: none; }
+  html.hs-folded:not(.hs-native) .hs-edge { display: grid; position: fixed; z-index: var(--z-panel); width: 32px; height: 32px;
     left: var(--space-3, 12px); top: calc(var(--gap, 8px) + 10px); }
-  html.hs-hidden main > .head { padding-left: 56px; }
+  html.hs-folded:not(.hs-native) main > .head { padding-left: 56px; }
 }
 /* sidebar header in two rows: on top - the button, the sidebar.header plugins avatar, the menu at the right edge; below - the
    search at full width. An empty full-width ::after breaks the row; we do not touch the mascot itself or other plugins - we

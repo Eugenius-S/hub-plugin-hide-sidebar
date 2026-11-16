@@ -1,5 +1,5 @@
-"""The "Hide sidebar" plugin: the manifest and what the page finds in the files. Standard library; the sidebar rules are
-in tests/state.test.mjs and the page strings in tests/main.test.mjs (node --test tests/*.test.mjs).
+"""The "Hide sidebar" plugin: the manifest and what the page finds in the files. Standard library; the button and the requests
+of older plugins (the core's fold) are in tests/bridge.test.mjs and the page strings in tests/main.test.mjs (node --test tests/*.test.mjs).
 Run: python3 -m unittest discover -s tests"""
 import glob
 import json
@@ -21,7 +21,7 @@ def read(name):
 class Manifest(unittest.TestCase):
     def test_manifest_is_complete(self):
         man = json.loads(read("hub-plugin.json"))
-        self.assertEqual((man["name"], man["web"], man["hub"]), ("hide-sidebar", "main.js", "^1.5"))   # sidebar.header - 1.5
+        self.assertEqual((man["name"], man["web"], man["hub"]), ("hide-sidebar", "main.js", "^1.31"))   # hub.sidebar - 1.31
         for key in ("icon", "description", "why", "version"):
             self.assertTrue(str(man.get(key) or "").strip(), key)
         for key in ("icon", "web"):
@@ -43,6 +43,16 @@ class Page(unittest.TestCase):
         self.assertIn('addEventListener("hub-sidebar"', main)
         self.assertIn('hub.addSlot("sidebar.header"', main)
         self.assertIn('hub.addStyle("style.css")', main)
+        self.assertIn('hub.on("sidebar"', main)
+        self.assertIn("hub.sidebar(", main)
+
+    def test_the_fold_is_the_cores_not_ours(self):
+        main, css = read("main.js"), read("style.css")
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "state.js")))
+        self.assertNotIn("setItem", main)                 # nothing of ours is remembered
+        self.assertNotIn("hs-hidden", main + css)         # no second "hidden" state on the page
+        self.assertNotRegex(css, r"\.app > aside[^{]*\{[^}]*display: none")   # the core folds the panel, not our CSS
+        self.assertNotRegex(css, r"grid-template-columns")
 
     def test_theme_button_is_found_by_markup_and_watched(self):
         main, css = read("main.js"), read("style.css")
@@ -50,12 +60,12 @@ class Page(unittest.TestCase):
         self.assertNotRegex(main, r"th-clean|clean-fold")   # not by a theme's name
         self.assertIn("MutationObserver", main)
         self.assertIn('addEventListener("hub-theme"', main)
-        self.assertRegex(css, r"html\.hs-native:not\(\.hs-hidden\) \.hs-btn \{ display: none")
+        self.assertRegex(css, r"html\.hs-native \.hs-btn \{ display: none")
 
-    def test_style_hides_only_on_wide_screens(self):
+    def test_edge_button_only_on_wide_screens(self):
         css = read("style.css")
-        self.assertRegex(css, r"@media \(min-width: 761px\)\s*\{[^@]*html\.hs-hidden \.app > aside")
-        self.assertNotRegex(re.sub(r"@media \(min-width: 761px\)\s*\{.*?\n\}", "", css, flags=re.S), r"hs-hidden")
+        self.assertRegex(css, r"@media \(min-width: 761px\)\s*\{[^@]*html\.hs-folded:not\(\.hs-native\) \.hs-edge")
+        self.assertNotRegex(re.sub(r"@media \(min-width: 761px\)\s*\{.*?\n\}", "", css, flags=re.S), r"hs-folded")
 
     def test_head_is_two_rows_on_wide_screens(self):
         css = read("style.css")

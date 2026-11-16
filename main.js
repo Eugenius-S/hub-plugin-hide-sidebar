@@ -1,18 +1,14 @@
-// "Hide sidebar": a button with a panel icon hides and restores the hub sidebar.
-// The button sits in the sidebar header (slot sidebar.header, before the menu); while the sidebar is hidden it sits at the
-// left edge of the page, in the same place. The choice is remembered in this browser. On a narrow screen (phone) the list is
-// a separate view, there is nothing to hide: no button.
+// "Hide sidebar": a button with a panel icon folds and unfolds the hub's own left panel. The fold is the core's
+// (hub.sidebar, capability "sidebar", Plugin API 1.31): the same state as the divider's handle, remembered by the core.
+// The plugin keeps no state of its own; it only draws the button and mirrors the core's fold on <html> (hs-folded) to place
+// the button. The button sits in the sidebar header (slot sidebar.header, before the menu); while the panel is folded it
+// sits at the left edge of the page. On a narrow screen (phone) the list is a separate view: no button.
 //
 // A theme may draw its own sidebar button (a button marked data-sidebar-toggle, or a "fold" button in the search row or at
-// the top of #app, like the Clean theme). Then this plugin shows no button and does not hide the sidebar by the saved choice:
-// the theme's button works the core's own fold. Found by markup, not by theme name; checked on every change of the page,
-// so a theme switch needs no reload. A plugin's hub-sidebar request still hides the sidebar, and the edge button is then
-// the way back.
+// the top of #app, like the Clean theme). Then the plugin shows no button in the header: both work the same core fold.
 //
-// For other plugins - an event on window: dispatchEvent(new CustomEvent("hub-sidebar", {detail: {hide: true, by: "<plugin>"}})).
-// hide: true - hide for the time of a view, hide: false - release (when leaving the view); the sidebar returns to what the
-// owner chose by hand. Without this plugin the event does nothing. The rules are in state.js.
-import { createSidebar } from "./state.js";
+// For older plugins: the hub-sidebar event on window, {detail: {hide, by}}, folds the panel for the time of a view and
+// restores it after (createRequests). New plugins call hub.sidebar({open}) themselves.
 
 // UI strings: English by default, Russian when the hub language is Russian (hub.lang).
 export const STR = {
@@ -30,8 +26,47 @@ const NS = "http://www.w3.org/2000/svg";
 // the theme's own sidebar button; our buttons (.hs-btn) never match it
 export const NATIVE = '[data-sidebar-toggle], .search-row button[class*="fold"], #app > button[class*="fold"]';
 export const hasNative = (root) => !!root.querySelector(NATIVE);
-// what the page shows: with the theme's own button the owner's saved choice is not ours to apply, only a plugin's request
-export const hiddenNow = (state, native) => (native ? state.held() && state.hidden() : state.hidden());
+
+// the button: flip the core's fold; `requests` learns that the owner moved by hand (their choice outlives a plugin's view)
+export function toggle(sidebar, requests) {
+  const now = sidebar();
+  if (!now?.available) return now?.open;
+  requests?.owner();
+  return sidebar({ open: !now.open })?.open;
+}
+
+// hub-sidebar requests of older plugins ({hide, by}): fold while anyone holds, then restore what was before, unless the
+// owner moved the panel by hand meanwhile. Only who holds is kept here; open or folded is the core's.
+export function createRequests(sidebar) {
+  const holders = new Set();
+  let restore = null;   // open before the first hold; null - nothing to restore
+  const req = (detail) => {
+    const d = detail && typeof detail === "object" ? detail : {};
+    if (typeof d.hide !== "boolean") return;
+    const by = String(d.by || "?");
+    if (d.hide) {
+      if (!holders.size) restore = !!sidebar()?.open;
+      holders.add(by);
+      sidebar({ open: false });
+    } else {
+      if (!holders.delete(by)) return;   // did not hold - nothing to release
+      if (!holders.size) {
+        if (restore) sidebar({ open: true });
+        restore = null;
+      }
+    }
+  };
+  req.owner = () => { restore = null; };
+  return req;
+}
+
+// up to 1.4 the plugin kept its own "hidden" in this browser; once it becomes the core's fold and the key goes away
+export const OLD_KEY = "hub.hideSidebar";
+export function migrate(storage, sidebar) {
+  let old = null;
+  try { old = storage.getItem(OLD_KEY); storage.removeItem(OLD_KEY); } catch { return; }
+  if (old === "1") sidebar({ open: false });
+}
 
 // the panel: a frame and a vertical line at the left edge
 function panelIcon() {
@@ -48,70 +83,65 @@ function panelIcon() {
 }
 
 export default function register(hub) {
-  const state = createSidebar(localStorage);
+  if (hub.capabilities?.sidebar !== 1 || typeof hub.sidebar !== "function") return;   // an older hub: no core fold
+  const sidebar = (o) => hub.sidebar(o);
   const t = makeT(hub);
-  const buttons = [];   // in the sidebar header and at the page edge - one state
+  const root = document.documentElement;
+  const buttons = [];   // in the sidebar header and at the page edge
+
+  // mirror the core's fold for the button's place and label
+  const apply = (open = sidebar()?.open !== false) => {
+    root.classList.toggle("hs-folded", !open);
+    for (const b of buttons) {
+      const label = t(open ? "hide" : "show");
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.setAttribute("aria-pressed", String(!open));
+    }
+  };
+  // slide out and in: View Transitions snapshot the old and new view, the panel slides with transform + opacity
+  // (style.css, hs-vt). No API, or the first second after load (a view asks to fold on entry) - no animation;
+  // "reduce motion" - only a crossfade. Only our own moves animate; the divider's handle is the core's.
+  const loadedAt = performance.now();
+  const animated = (fn) => {
+    if (!document.startViewTransition || performance.now() - loadedAt < 1000) return fn();
+    root.classList.add("hs-vt");
+    const vt = document.startViewTransition(() => { fn(); apply(); });
+    vt.finished.finally(() => root.classList.remove("hs-vt"));
+  };
+  const requests = createRequests(sidebar);
 
   const button = (cls) => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = `hs-btn ${cls}`;
     b.append(panelIcon());
-    b.addEventListener("click", () => state.toggle());
+    b.addEventListener("click", () => animated(() => toggle(sidebar, requests)));
     buttons.push(b);
     return b;
   };
-  let native = false;
-  const apply = () => {
-    const hidden = hiddenNow(state, native);
-    document.documentElement.classList.toggle("hs-hidden", hidden);
-    document.documentElement.classList.toggle("hs-native", native);
-    for (const b of buttons) {
-      const label = t(hidden ? "show" : "hide");
-      b.title = label;
-      b.setAttribute("aria-label", label);
-      b.setAttribute("aria-pressed", String(hidden));
-    }
-  };
 
   hub.addStyle("style.css");
-  const edge = button("hs-edge");
-  document.body.append(edge);
+  document.body.append(button("hs-edge"));
   hub.addSlot("sidebar.header", {
     id: "hide-sidebar",
     order: -1,
-    render(root) { if (!root.firstChild) root.append(button("hs-head")); },
+    render(r) { if (!r.firstChild) r.append(button("hs-head")); apply(); },
   });
-  // slide out and in: we do not compute the page layout frame by frame - View Transitions: the browser snapshots the old
-  // and new view, the sidebar slides away with transform + opacity, the session window takes its place like a mounted layer
-  // (style.css, hs-vt). No API, or the first second after load (the hub-design view sends "hide" on entry) - no animation;
-  // "reduce motion" - only an opacity crossfade.
-  const loadedAt = performance.now();
-  const root = document.documentElement;
-  state.onChange(() => {
-    if (!document.startViewTransition || performance.now() - loadedAt < 1000) return apply();
-    root.classList.add("hs-vt");
-    const vt = document.startViewTransition(apply);
-    vt.finished.finally(() => root.classList.remove("hs-vt"));
-  });
-  addEventListener("hub-sidebar", (e) => {
-    const before = state.hidden();
-    state.request(e.detail);
-    // under a theme button the page may change without the saved choice changing (it was "hidden" and is ignored): redraw
-    if (native && state.hidden() === before) apply();
-  });
-  // the theme's button comes and goes with the theme (the page redraws, the theme's script adds or removes it): look again
-  // once per frame after a change of the page, and on a theme event
-  let looking = false;
+  hub.on("sidebar", ({ open }) => apply(open));
+  addEventListener("hub-sidebar", (e) => animated(() => requests(e.detail)));
+
+  // the theme's button comes and goes with the theme: look again once per frame after a change of the page
+  let native = false, looking = false;
   const look = () => {
     looking = false;
     const now = hasNative(document);
-    if (now !== native) { native = now; apply(); }
+    if (now !== native) { native = now; root.classList.toggle("hs-native", native); }
   };
   const lookSoon = () => { if (!looking) { looking = true; requestAnimationFrame(look); } };
   new MutationObserver(lookSoon).observe(document.body, { childList: true, subtree: true });
   addEventListener("hub-theme", lookSoon);
-  addEventListener("storage", lookSoon);
-  native = hasNative(document);
+  look();
+  migrate(localStorage, sidebar);
   apply();
 }
