@@ -23,6 +23,7 @@ When the last one releases, the sidebar comes back if it was open before. If the
 
 ## Changes
 
+- 1.5.1: a new market icon.
 - 1.5.0: the button works the hub's own fold (`hub.sidebar`) instead of a second "hidden" state of the plugin; a choice saved by an older version becomes the hub's fold once. Needs Plugin API 1.31.
 - 1.4.0: a theme with its own sidebar button (Clean) - one button instead of two; the plugin's header layout also stays out of such a theme's header.
 

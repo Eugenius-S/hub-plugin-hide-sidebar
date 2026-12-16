@@ -1,6 +1,8 @@
 {
   "name": "hide-sidebar",
-  "icon": "icon.png",
+  "icon": "icon.svg",
+  "iconColor": 4,
+  "iconSource": "icons8:forma-regular-filled/VOqrILm35hFK",
   "description": "A button with a panel icon folds and restores the hub's sidebar, like in Claude. It sits in the sidebar header; while the sidebar is folded, at the left edge of the page. The panel slides out and in smoothly; the fold is the hub's own, the same as the divider's handle.",
   "why": "More room for a conversation when the chat list is not needed",
   "i18n": {
@@ -9,7 +11,7 @@
       "why": "Больше места под разговор, когда список чатов не нужен"
     }
   },
-  "version": "1.5.0",
+  "version": "1.5.1",
   "hub": "^1.31",
   "web": "main.js"
 }
